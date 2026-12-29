@@ -1,39 +1,32 @@
-# Contributing
+# contributing
 
-Thanks for helping.
+try a case before changing it. a first-time analyst should be able to explain the decision using only the brief and the visible evidence.
 
-The main goal of this repo is to stay easy to learn from.
+```bash
+./lab practice
+python3 -m unittest discover -s tests -q
+python3 tests/check_public_repo.py
+```
 
-## Good First Changes
+the tests use the python standard library. you can run them without docker. the repository check also verifies the launcher's git executable bit when a checkout is available.
 
-- Make setup steps clearer
-- Fix confusing words
-- Add better examples
-- Add safe new packs or scenarios
-- Improve tests
+## optional editable install
 
-## Local Setup
+the command uses the packs, cases and settings in this checkout. keep the folder when using the installed command.
 
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -e .
-python -m unittest discover -s tests -q
+siem-lab practice
 ```
 
-If you work on live scenarios, make sure Docker is running first.
+## when adding or changing a lesson
 
-## Please Keep These Things In Mind
+- use [the example case guide](docs/extending.md). keep case numbers unique and preserve existing ids.
+- write a brief that gives enough context to decide. keep the answer and its reasoning in the review.
+- use synthetic evidence. keep real logs, passwords, personal paths, `.env`, `state/` and `exports/` out of git.
+- add tests for changed behavior. check the tutorial commands against what the terminal actually prints.
+- if changing rules, try a matching pack and a quiet pack in your own local elastic lab. check the run id in the exported alerts.
 
-- Keep beginner docs simple
-- Do not commit `.env`, `exports/`, or `state/`
-- Do not commit screenshots with personal info
-- Update docs when behavior changes
-- Add tests when you add new behavior
-
-## When Adding Scenarios
-
-- Keep them safe to publish
-- Keep them easy to repeat
-- Say what should alert
-- Say what should not alert
+include the commands you tried and the results in your pull request. remove local secrets from logs and screenshots. use [private reporting](SECURITY.md) for security concerns.

@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+import os
 import secrets
 import string
 from dataclasses import dataclass
 from pathlib import Path
-
 
 ROOT = Path(__file__).resolve().parents[1]
 ENV_PATH = ROOT / ".env"
@@ -15,6 +15,14 @@ PACKS_DIR = ROOT / "packs"
 RULES_PATH = ROOT / "rules" / "custom-rules.json"
 SCENARIOS_DIR = ROOT / "scenarios"
 CASES_DIR = ROOT / "cases"
+LAB_INDEX_PATTERN = "logs-lab.*"
+SECRET_LENGTHS = {
+    "ELASTIC_PASSWORD": 20,
+    "KIBANA_SYSTEM_PASSWORD": 20,
+    "KIBANA_ENCRYPTION_KEY": 32,
+    "REPORTING_ENCRYPTION_KEY": 32,
+    "SECURITY_SESSION_KEY": 32,
+}
 
 
 def parse_env_file(path: Path) -> dict[str, str]:
@@ -33,9 +41,9 @@ def parse_env_file(path: Path) -> dict[str, str]:
 def load_env() -> dict[str, str]:
     defaults = parse_env_file(ENV_EXAMPLE_PATH)
     current = parse_env_file(ENV_PATH)
-    merged = defaults.copy()
-    merged.update(current)
-    return merged
+    # pass the same settings to compose and python, even if a shell variable
+    # like ES_PORT was set for another project.
+    return {key: current.get(key, value) for key, value in defaults.items()}
 
 
 def ensure_directories() -> None:
@@ -51,24 +59,20 @@ def _random_alnum(length: int) -> str:
 def ensure_env_file() -> Path:
     if ENV_PATH.exists():
         return ENV_PATH
-    generated_values = {
-        "ELASTIC_PASSWORD": _random_alnum(20),
-        "KIBANA_SYSTEM_PASSWORD": _random_alnum(20),
-        "KIBANA_ENCRYPTION_KEY": _random_alnum(32),
-        "REPORTING_ENCRYPTION_KEY": _random_alnum(32),
-        "SECURITY_SESSION_KEY": _random_alnum(32),
-    }
     lines: list[str] = []
     for raw_line in ENV_EXAMPLE_PATH.read_text(encoding="utf-8").splitlines():
         if "=" not in raw_line or raw_line.lstrip().startswith("#"):
             lines.append(raw_line)
             continue
         key, _, _ = raw_line.partition("=")
-        if key in generated_values:
-            lines.append(f"{key}={generated_values[key]}")
+        if key in SECRET_LENGTHS:
+            lines.append(f"{key}={_random_alnum(SECRET_LENGTHS[key])}")
         else:
             lines.append(raw_line)
-    ENV_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # create exclusively, readable only by the owner on posix.
+    fd = os.open(ENV_PATH, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        stream.write("\n".join(lines) + "\n")
     return ENV_PATH
 
 
@@ -76,6 +80,7 @@ def ensure_env_file() -> Path:
 class RuntimeConfig:
     elasticsearch_url: str
     kibana_url: str
+    gateway_url: str
     elastic_username: str
     elastic_password: str
     kibana_username: str
@@ -84,17 +89,36 @@ class RuntimeConfig:
     index_pattern: str
 
 
+def _local_url(env: dict[str, str], key: str) -> str:
+    host, _, port = env[key].partition(":")
+    if host != "127.0.0.1" or not port.isdecimal() or not 1 <= int(port) <= 65535:
+        raise ValueError(f"set {key} in .env to 127.0.0.1 followed by a colon and a port from 1 to 65535")
+    return f"http://{host}:{int(port)}"
+
+
 def runtime_config(env: dict[str, str]) -> RuntimeConfig:
-    configured_pattern = env.get("LAB_INDEX_PATTERN", "logs-lab.*")
-    if configured_pattern == "logs-lab-*":
-        configured_pattern = "logs-lab.*"
+    for key in SECRET_LENGTHS:
+        value = env.get(key, "")
+        if not value or value.startswith("BOOTSTRAP_"):
+            raise ValueError(f"{key} is missing or a placeholder in .env. see docs/quickstart.md")
+        if key.endswith("_KEY") and len(value) < 32:
+            raise ValueError(f"{key} in .env must be at least 32 characters")
+    wait = env["LAB_ALERT_WAIT_SECONDS"]
+    if not wait.isdecimal() or int(wait) < 1:
+        raise ValueError("LAB_ALERT_WAIT_SECONDS in .env must be a positive whole number")
+    urls = [_local_url(env, name) for name in ("ES_PORT", "KIBANA_PORT", "JUICE_SHOP_PORT")]
+    if len(set(urls)) != len(urls):
+        raise ValueError("each service in .env needs its own port")
+    if env["LAB_INDEX_PATTERN"] not in {LAB_INDEX_PATTERN, "logs-lab-*"}:
+        raise ValueError(f"set LAB_INDEX_PATTERN in .env to {LAB_INDEX_PATTERN} to match the lab rules")
     return RuntimeConfig(
-        elasticsearch_url="http://127.0.0.1:9200",
-        kibana_url="http://127.0.0.1:5601",
+        elasticsearch_url=urls[0],
+        kibana_url=urls[1],
+        gateway_url=urls[2],
         elastic_username="elastic",
         elastic_password=env["ELASTIC_PASSWORD"],
         kibana_username="elastic",
         kibana_password=env["ELASTIC_PASSWORD"],
-        alert_wait_seconds=int(env.get("LAB_ALERT_WAIT_SECONDS", "75")),
-        index_pattern=configured_pattern,
+        alert_wait_seconds=int(wait),
+        index_pattern=LAB_INDEX_PATTERN,
     )

@@ -2,7 +2,6 @@ services:
   elasticsearch:
     profiles: ["core"]
     image: docker.elastic.co/elasticsearch/elasticsearch:${STACK_VERSION}
-    container_name: siem-lab-elasticsearch
     environment:
       discovery.type: single-node
       xpack.security.enabled: "true"
@@ -19,7 +18,7 @@ services:
       test:
         [
           "CMD-SHELL",
-          "curl -fsS -u elastic:${ELASTIC_PASSWORD} http://127.0.0.1:9200/_cluster/health >/dev/null || exit 1",
+          'curl -fsS -u "elastic:$$ELASTIC_PASSWORD" http://127.0.0.1:9200/_cluster/health >/dev/null',
         ]
       interval: 15s
       timeout: 10s
@@ -29,7 +28,6 @@ services:
   stack-setup:
     profiles: ["core"]
     image: curlimages/curl:8.12.1
-    container_name: siem-lab-stack-setup
     depends_on:
       elasticsearch:
         condition: service_healthy
@@ -37,29 +35,23 @@ services:
     environment:
       ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
       KIBANA_SYSTEM_PASSWORD: ${KIBANA_SYSTEM_PASSWORD}
+    entrypoint: ["sh", "-ec"]
     command:
-      - sh
-      - -c
-      - >
-        until curl -fsS -u elastic:${ELASTIC_PASSWORD}
-        http://elasticsearch:9200/_security/_authenticate >/dev/null; do
-        sleep 5;
-        done;
-        curl -fsS -X POST -u elastic:${ELASTIC_PASSWORD}
-        -H 'Content-Type: application/json'
-        http://elasticsearch:9200/_security/user/kibana_system/_password
-        -d "{\"password\":\"${KIBANA_SYSTEM_PASSWORD}\"}";
+      - |
+        curl -fsS --max-time 30 -u "elastic:$$ELASTIC_PASSWORD" \
+          -H 'Content-Type: application/json' \
+          -d "{\"password\":\"$$KIBANA_SYSTEM_PASSWORD\"}" \
+          http://elasticsearch:9200/_security/user/kibana_system/_password
 
   kibana:
     profiles: ["core"]
     image: docker.elastic.co/kibana/kibana:${STACK_VERSION}
-    container_name: siem-lab-kibana
     depends_on:
       stack-setup:
         condition: service_completed_successfully
     environment:
       SERVER_NAME: siem-lab-kibana
-      SERVER_PUBLICBASEURL: http://localhost:5601
+      SERVER_PUBLICBASEURL: http://${KIBANA_PORT}
       ELASTICSEARCH_HOSTS: '["http://elasticsearch:9200"]'
       ELASTICSEARCH_USERNAME: kibana_system
       ELASTICSEARCH_PASSWORD: ${KIBANA_SYSTEM_PASSWORD}
@@ -84,21 +76,25 @@ services:
   juice-shop:
     profiles: ["web-vuln"]
     image: bkimminich/juice-shop@sha256:e150d920d36ae7d50897df991f6f37ce1338bfc37d05c4c304ab1dc6cdc87227
-    container_name: siem-lab-juice-shop
-    restart: unless-stopped
+    networks: [practice-web]
     expose:
       - "3000"
 
   web-gateway:
     profiles: ["web-vuln"]
     image: nginx:1.27-alpine
-    container_name: siem-lab-web-gateway
+    networks: [gateway, practice-web]
     depends_on:
       - juice-shop
     ports:
       - "${JUICE_SHOP_PORT}:8080"
     volumes:
       - ./configs/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+
+networks:
+  gateway: {}
+  practice-web:
+    internal: true
 
 volumes:
   es-data:

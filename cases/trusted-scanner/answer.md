@@ -1,19 +1,9 @@
-# Verdict
+close as scheduled scanning.
 
-Suppressed false positive.
+both requests came from the registered scanner at 10.10.0.200. each returned 404. the backup path matches part of the web rule, but the rule excludes events carrying the verified allowlist label. both records remain searchable.
 
-## Why
+a user agent is a claim from the client. the lab supplies the trust label in the sample data.
 
-The requests are intentionally scanner-like, but they come from the trusted scanner identity used in the lab.
+**example note**
 
-The important point is not that the traffic is harmless-looking. It is that the detection logic knows this specific scanner should stay searchable without creating an alert.
-
-## What matters
-
-- The activity still deserves visibility
-- The suppression condition is doing useful work
-- The analyst should understand *why* nothing fired, not assume the lab is broken
-
-## What a SOC analyst would do
-
-Record it as expected scanner traffic covered by suppression logic and move on unless other evidence breaks that assumption.
+two failed requests match the scheduled scanner and its inventory entry. the allowlist exclusion worked. close and retain the records.

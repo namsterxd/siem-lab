@@ -1,27 +1,16 @@
-# Example Files
+# read an alert export
 
-These files are here so you can see what the lab output looks like before you run anything yourself.
+open the [short sample](web-exploit-probe-alerts.ndjson). this is a synthetic excerpt with one alert. a real export can have many more fields and one json object per line. that format is called ndjson.
 
-## `web-exploit-probe-alerts.ndjson`
+| field | sample value | what it tells you |
+| --- | --- | --- |
+| `kibana.alert.rule.name` | `SIEM Lab - Web Exploit Probe` | which rule matched |
+| `labels.lab_run_id` | `sampleweb001` | which run produced the event |
+| `kibana.alert.ancestors.id` | `sample-doc-001` | which event to look for in the run record |
+| `message` | `GET /ftp/package.json.bak -> 404` | what the server recorded |
 
-This is a sample alert export file.
+the client requested a file. the server reported that the file was missing. the alert identifies the attempt. you would need more evidence to conclude that anyone obtained data.
 
-In simple words, it shows:
+**try it** — compare the sample alert with the two events in `./lab practice 4`. which request is represented? what information would you miss by reading just this line?
 
-- when the alert happened
-- which rule created the alert
-- which lab scenario it came from
-- which suspicious request caused it
-
-You do not need to understand every field.
-
-The most useful ones to notice first are:
-
-- `kibana.alert.rule.name`: the name of the rule
-- `labels.lab_run_id`: the ID for that run
-- `labels.lab_scenario_id`: which practice example was used
-- `message`: the short human-readable event summary
-
-## `terminal-session.txt`
-
-This is a small example of what a normal lab run looks like in the terminal.
+the [terminal example](terminal-session.txt) shows how to move between a case, its evidence and the export. its example id only illustrates the format. your own commands use the id printed on your machine.

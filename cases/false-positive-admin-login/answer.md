@@ -1,19 +1,9 @@
-# Verdict
+close as approved maintenance.
 
-False positive alert.
+the successful root login matches the rule exactly. the next event is a privileged session one minute later. the account, source address and database host match ticket 42. that independent approval is the reason to close.
 
-## Why
+the lab calls this a false positive for an incident. some teams call a correct alert on approved activity a benign positive.
 
-The rule is doing what it should do: a successful root login is worth attention.
+**example note**
 
-In this case, the event sequence points to approved maintenance. The messages describe a trusted break-glass bastion login followed by admin work on the same host from the same source.
-
-## What matters
-
-- The alert should still exist
-- The analyst should still review it
-- The final conclusion is that the activity is explainable and non-malicious in context
-
-## What a SOC analyst would do
-
-Close the alert as a false positive or expected admin activity, note the host, source IP, and timing, and record why it did not require escalation.
+root logged in to prod-db-01 from 10.10.0.5 and started a privileged session one minute later. verified against ticket 42. close as approved maintenance.

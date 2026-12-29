@@ -1,19 +1,3 @@
-# Story
+a workstation logs two programs starting thirty seconds apart. the support team has no scheduled scripts for this computer today.
 
-An endpoint alert fired on Windows process activity involving PowerShell.
-
-## What you need to decide
-
-Is this normal admin scripting, or does it look suspicious enough to raise as an incident?
-
-## Questions to answer
-
-- What is unusual about the PowerShell command line?
-- What happened right after PowerShell started?
-- What evidence would you keep in a case note?
-
-## Where to look
-
-- The PowerShell event
-- The child process event
-- The host and user fields
+a process is a running program. its parent is the program that started it. read the recorded text only. which two programs are linked, and should a second analyst review them?

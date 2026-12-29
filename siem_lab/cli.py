@@ -5,9 +5,11 @@ import json
 import sys
 import uuid
 from pathlib import Path
+from typing import Any
 
-from .cases import available_cases, find_run_artifacts, load_case, read_case_doc, render_suggested_filters
+from .cases import Case, load_all_cases, load_case, read_case_doc, render_suggested_filters
 from .config import (
+    ENV_PATH,
     EXPORTS_DIR,
     RULES_PATH,
     ensure_directories,
@@ -15,42 +17,41 @@ from .config import (
     load_env,
     runtime_config,
 )
-from .docker import compose, compose_available, compose_install_help, compose_install_supported, ensure_docker, install_compose_plugin
+from .docker import compose, ensure_docker
 from .elastic import ElasticClient
 from .packs import available_packs, prepare_pack_documents, render_splunk_events
-from .scenarios import available_scenarios, run_scenario, stop_scenario
+from .practice import practice
+from .runs import check_new_run, checked_id, read_run, rule_names, save_run
+from .scenarios import available_scenarios, run_scenario, stop_scenario, stop_web
 
 
 def _client() -> ElasticClient:
-    env = load_env()
-    return ElasticClient(runtime_config(env))
+    if not ENV_PATH.is_file():
+        raise RuntimeError("start the elastic lab with ./lab first-run or try ./lab practice offline")
+    return ElasticClient(runtime_config(load_env()))
 
 
 def _ensure_bootstrap_ready() -> tuple[Path, dict[str, str]]:
     ensure_docker()
-    env_path = ensure_env_file()
-    ensure_directories()
+    path = ensure_env_file()
     env = load_env()
-    if not compose_available():
-        if not compose_install_supported():
-            raise RuntimeError(f"`docker compose` is required on this platform. {compose_install_help()}")
-        install_compose_plugin(env["COMPOSE_PLUGIN_VERSION"])
-        if not compose_available():
-            raise RuntimeError("Docker Compose plugin installation completed, but docker compose is still unavailable.")
-    return env_path, env
+    runtime_config(env)
+    ensure_directories()
+    return path, env
 
 
-def _start_core_services(env: dict[str, str]) -> tuple[ElasticClient, str]:
-    config = runtime_config(env)
+def _start_core_services(env: dict[str, str]) -> ElasticClient:
+    client = ElasticClient(runtime_config(env))
+    print("starting elasticsearch and kibana. the first download can take several minutes.", flush=True)
     compose("--profile", "core", "up", "-d", "elasticsearch", "stack-setup", "kibana")
-    client = ElasticClient(config)
+    print("waiting for the services to respond...", flush=True)
     client.wait_for_elasticsearch()
     client.wait_for_kibana()
+    print("configuring the log view and lab rules...", flush=True)
     client.put_index_template()
-    client.ensure_data_view(config.index_pattern)
-    client.install_prebuilt_rule_assets()
+    client.ensure_data_view(client.config.index_pattern)
     client.upsert_custom_rules(RULES_PATH)
-    return client, config.kibana_url
+    return client
 
 
 def _replay_pack(
@@ -60,329 +61,296 @@ def _replay_pack(
     run_id: str | None = None,
     scenario_id: str | None = None,
     expected_outcome: str | None = None,
-) -> dict[str, object]:
-    resolved_run_id = run_id or uuid.uuid4().hex[:12]
-    resolved_scenario_id = scenario_id or pack
+) -> dict[str, Any]:
+    run_id = uuid.uuid4().hex[:12] if run_id is None else checked_id(run_id)
+    scenario_id = checked_id(scenario_id if scenario_id is not None else pack)
+    check_new_run(run_id)
     prepared = prepare_pack_documents(
         pack,
-        run_id=resolved_run_id,
-        scenario_id=resolved_scenario_id,
+        run_id=run_id,
+        scenario_id=scenario_id,
         expected_outcome_override=expected_outcome,
     )
-    source_document_ids = client.bulk_index(prepared.documents)
-    EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    manifest = {
-        "run_id": resolved_run_id,
-        "scenario_id": resolved_scenario_id,
-        "pack": pack,
-        "documents_indexed": len(prepared.documents),
-        "source_document_ids": source_document_ids,
-    }
-    output = EXPORTS_DIR / f"replay-{resolved_scenario_id}-{resolved_run_id}.json"
-    output.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    return {**manifest, "output_path": str(output)}
+    ids = client.bulk_index(prepared.documents)
+    return save_run(
+        "replay",
+        {
+            "run_id": run_id,
+            "scenario_id": scenario_id,
+            "pack": pack,
+            "documents_indexed": len(prepared.documents),
+            "source_document_ids": ids,
+        },
+    )
 
 
-def cmd_bootstrap(_: argparse.Namespace) -> int:
-    env_path, _ = _ensure_bootstrap_ready()
-    print(f"Environment ready: {env_path}")
-    return 0
+def cmd_bootstrap(_: argparse.Namespace) -> None:
+    path, _ = _ensure_bootstrap_ready()
+    print(f"local settings ready in {path}\nnext  ./lab up core")
 
 
-def cmd_up(args: argparse.Namespace) -> int:
-    if args.target != "core":
-        raise RuntimeError(f"Unsupported up target: {args.target}")
+def cmd_up(_: argparse.Namespace) -> None:
     _, env = _ensure_bootstrap_ready()
-    _start_core_services(env)
-    print("Elastic core is up and detections are configured.")
-    return 0
+    client = _start_core_services(env)
+    print(f"lab ready at {client.config.kibana_url}\nnext  ./lab case start 1")
 
 
-def cmd_replay(args: argparse.Namespace) -> int:
-    ensure_env_file()
-    env = load_env()
-    client = ElasticClient(runtime_config(env))
-    manifest = _replay_pack(
-        client,
+def cmd_stop(_: argparse.Namespace) -> None:
+    if not ENV_PATH.is_file():
+        print("no local settings yet. use ./lab first-run to start the lab")
+        return
+    compose("--profile", "*", "stop")
+    print("lab stopped. your data is saved. resume with ./lab up core")
+
+
+def cmd_replay(args: argparse.Namespace) -> None:
+    result = _replay_pack(
+        _client(),
         args.pack,
         run_id=args.run_id,
         scenario_id=args.scenario_id,
         expected_outcome=args.expected_outcome,
     )
-    print(json.dumps(manifest, indent=2))
-    return 0
-
-
-def cmd_first_run(_: argparse.Namespace) -> int:
-    env_path, env = _ensure_bootstrap_ready()
-    client, kibana_url = _start_core_services(env)
-    manifest = _replay_pack(client, "baseline-benign", scenario_id="baseline-benign")
-    lines = [
-        _format_heading("First Run Complete"),
-        f"Kibana: {kibana_url}",
-        "Username: elastic",
-        f"Password: ELASTIC_PASSWORD in {env_path}",
-        f"Baseline run id: {manifest['run_id']}",
-        f"Baseline manifest: {manifest['output_path']}",
-        "",
-        _format_heading("Next Step"),
-        "./lab scenario run web-exploit-probe",
-    ]
-    print("\n".join(lines))
-    return 0
-
-
-def cmd_scenario_run(args: argparse.Namespace) -> int:
-    ensure_env_file()
-    env = load_env()
-    result = run_scenario(args.name, ElasticClient(runtime_config(env)), runtime_config(env).alert_wait_seconds)
     print(json.dumps(result, indent=2))
-    return 0
 
 
-def cmd_scenario_stop(args: argparse.Namespace) -> int:
-    stop_scenario(args.name)
-    print(f"Stopped scenario services for {args.name}")
-    return 0
+def cmd_first_run(_: argparse.Namespace) -> None:
+    baseline = load_all_cases()[0]
+    path, env = _ensure_bootstrap_ready()
+    client = _start_core_services(env)
+    result = _replay_pack(client, baseline.scenario_id)
+    run_id = result["run_id"]
+    print(f"""
+first run complete | {result["documents_indexed"]} events | run {run_id}
+
+1. open {client.config.kibana_url} and sign in as {client.config.kibana_username}.
+   use the ELASTIC_PASSWORD value in {path}
+2. open discover, select SIEM Lab Logs and set the time range to the last 30 minutes.
+   paste this filter into the search bar and press enter
+
+   {render_suggested_filters(baseline, run_id)[0]}
+
+3. find the two events from the same host. review the case in this terminal
+
+   ./lab case review {baseline.starter_path_order} --run-id {run_id}
+
+the first run loads events immediately. rules check for alerts about once a minute.
+stop and keep your data with ./lab stop""")
 
 
-def _format_heading(title: str) -> str:
-    return f"{title}\n{'=' * len(title)}"
-
-
-def _format_items(items: list[str]) -> str:
-    return "\n".join(f"- {item}" for item in items)
-
-
-def _format_mitre(items: list[dict[str, object]]) -> str:
-    if not items:
-        return "- No ATT&CK technique is attached to this case."
-    return "\n".join(f"- {item['id']}: {item['name']}" for item in items)
-
-
-def cmd_case_list(_: argparse.Namespace) -> int:
-    lines = [_format_heading("Available Cases")]
-    for name in available_cases():
-        case = load_case(name)
-        lines.append(
-            f"{case.id}: {case.title} | difficulty={case.data['difficulty']} | "
-            f"type={case.data['case_type']} | verdict={case.data['expected_verdict']}"
-        )
-    print("\n".join(lines))
-    return 0
-
-
-def cmd_case_start(args: argparse.Namespace) -> int:
-    ensure_env_file()
-    env = load_env()
-    case = load_case(args.name)
-    result = run_scenario(case.scenario_id, ElasticClient(runtime_config(env)), runtime_config(env).alert_wait_seconds)
-    lines = [
-        _format_heading(f"Case: {case.title}"),
-        f"Role: {case.data['analyst_role']}",
-        f"Difficulty: {case.data['difficulty']}",
-        f"Type: {case.data['case_type']}",
-        f"Expected verdict: {case.data['expected_verdict']}",
-        "",
-        read_case_doc(case, "brief"),
-        "",
-        _format_heading("Run Result"),
-        f"Run ID: {result['run_id']}",
-        f"Scenario: {result['scenario_id']}",
-        f"Documents indexed: {result['documents_indexed']}",
-        f"Alerts found: {len(result.get('alerts', []))}",
-        f"Manifest: {result['output_path']}",
-        "",
-        _format_heading("Next Steps"),
-        f"./lab case review {case.id} --run-id {result['run_id']}",
-        f"./lab case hint {case.id}",
-        f"./lab export alerts {result['run_id']}",
-    ]
-    print("\n".join(lines))
-    return 0
-
-
-def cmd_case_review(args: argparse.Namespace) -> int:
-    case = load_case(args.name)
-    manifest_paths = find_run_artifacts(args.run_id)
-    lines = [
-        _format_heading(f"Case Review: {case.title}"),
-        f"Run ID: {args.run_id}",
-        f"Expected verdict: {case.data['expected_verdict']}",
-    ]
-    if manifest_paths:
-        lines.append(f"Run artifact: {manifest_paths[-1]}")
-    else:
-        lines.append("Run artifact: not found yet in exports/")
-    lines.extend(
-        [
-            "",
-            _format_heading("Learning Goals"),
-            _format_items([str(item) for item in case.data["learning_objectives"]]),
-            "",
-            _format_heading("MITRE ATT&CK"),
-            _format_mitre([dict(item) for item in case.data["mitre_attack"]]),
-            "",
-            _format_heading("Triage Questions"),
-            _format_items([str(item) for item in case.data["triage_questions"]]),
-            "",
-            _format_heading("Evidence To Check"),
-            _format_items([str(item) for item in case.data["evidence_to_check"]]),
-            "",
-            _format_heading("Suggested Kibana Filters"),
-            _format_items(render_suggested_filters(case, args.run_id)),
-            "",
-            _format_heading("Escalation Guidance"),
-            str(case.data["escalation_guidance"]),
-            "",
-            _format_heading("Next Steps"),
-            f"./lab case hint {case.id}",
-            f"./lab case answer {case.id}",
-            f"./lab export alerts {args.run_id}",
-        ]
-    )
-    print("\n".join(lines))
-    return 0
-
-
-def cmd_case_hint(args: argparse.Namespace) -> int:
-    case = load_case(args.name)
-    lines = [
-        _format_heading(f"Hints: {case.title}"),
-        _format_items([str(item) for item in case.data["hints"]]),
-    ]
-    print("\n".join(lines))
-    return 0
-
-
-def cmd_case_answer(args: argparse.Namespace) -> int:
-    case = load_case(args.name)
-    lines = [
-        _format_heading(f"Answer Key: {case.title}"),
-        f"Expected verdict: {case.data['expected_verdict']}",
-        "",
-        read_case_doc(case, "answer"),
-    ]
-    if case.data["iocs"]:
-        lines.extend(
-            [
-                "",
-                _format_heading("Key IOCs"),
-                _format_items([str(item) for item in case.data["iocs"]]),
-            ]
-        )
-    print("\n".join(lines))
-    return 0
-
-
-def cmd_export_alerts(args: argparse.Namespace) -> int:
-    ensure_env_file()
+def _scenario(name: str, *, guided: bool = False) -> dict[str, Any]:
     client = _client()
-    manifest_paths = sorted(EXPORTS_DIR.glob(f"*-{args.run_id}.json"))
-    if not manifest_paths:
-        raise RuntimeError(f"No replay/scenario manifest found for run id {args.run_id}")
-    manifest = json.loads(manifest_paths[-1].read_text(encoding="utf-8"))
-    alerts = client.get_alerts(manifest.get("source_document_ids", []))
-    EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    output = EXPORTS_DIR / f"alerts-{args.run_id}.ndjson"
-    output.write_text("".join(json.dumps(item) + "\n" for item in alerts), encoding="utf-8")
-    print(output)
-    return 0
+    wait = client.config.alert_wait_seconds
+    print(f"loading events and checking for alerts for up to {wait} seconds...", file=sys.stderr, flush=True)
+    return run_scenario(name, client, wait, guided=guided)
 
 
-def cmd_export_splunk_pack(args: argparse.Namespace) -> int:
-    EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
+def cmd_scenario_run(args: argparse.Namespace) -> None:
+    print(json.dumps(_scenario(args.name), indent=2))
+
+
+def cmd_scenario_stop(args: argparse.Namespace) -> None:
+    stop_scenario(args.name)
+    print(f"finished stopping services for {args.name}")
+
+
+def cmd_case_list(_: argparse.Namespace) -> None:
+    for case in load_all_cases():
+        print(f"{case.starter_path_order}  {case.title}  ({case.data['difficulty']})")
+    print("\nstart offline with ./lab practice or use ./lab case start 1 after ./lab first-run")
+
+
+def cmd_practice(args: argparse.Namespace) -> None:
+    case = load_case(args.name) if args.name else load_all_cases()[0]
+    practice(case, args.decision)
+
+
+def _overview(case: Case) -> None:
+    print(f"case {case.starter_path_order} | {case.title}\n")
+    print(read_case_doc(case, "brief"), flush=True)
+
+
+def _evidence(result: dict[str, Any]) -> None:
+    run_id = result["run_id"]
+    print(f"\nrun {run_id} | {result['documents_indexed']} events")
+    if "alerts" not in result:
+        print("alerts were not checked. export this run to check now.")
+    else:
+        alerts = result["alerts"]
+        print(f"alerts at the time of the run = {len(alerts)}")
+        for name in rule_names(alerts):
+            print(f"  {name}")
+        if not alerts and result.get("expected_alerts"):
+            print(
+                "a rule may still be running. retry the export in a minute and check rule status in kibana."
+            )
+
+
+def cmd_case_start(args: argparse.Namespace) -> None:
+    case = load_case(args.name)
+    _overview(case)
+    result = _scenario(case.scenario_id, guided=True)
+    _evidence(result)
+    print(f"\nreview  ./lab case review {case.starter_path_order} --run-id {result['run_id']}")
+
+
+def _items(title: str, items: list[str]) -> None:
+    if items:
+        print(f"\n{title}")
+        for item in items:
+            print(f"  - {item}")
+
+
+def cmd_case_review(args: argparse.Namespace) -> None:
+    case = load_case(args.name)
+    result = read_run(args.run_id)
+    if result["scenario_id"] != case.scenario_id:
+        raise ValueError(f"run {args.run_id} belongs to a different case. check the run id")
+    _overview(case)
+    _evidence(result)
+    _items(
+        "in discover, use one filter at a time with SIEM Lab Logs",
+        render_suggested_filters(case, args.run_id),
+    )
+    _items("evidence to check", case.data["evidence_to_check"])
+    _items("questions for your case note", case.data["triage_questions"])
+    number = case.starter_path_order
+    print(f"\ncheck alerts now    ./lab export alerts {args.run_id}")
+    print(f"get a hint          ./lab case hint {number}")
+    print(f"compare your note   ./lab case answer {number}")
+
+
+def cmd_case_hint(args: argparse.Namespace) -> None:
+    case = load_case(args.name)
+    _items(case.title, case.data["hints"])
+
+
+def cmd_case_answer(args: argparse.Namespace) -> None:
+    case = load_case(args.name)
+    print(read_case_doc(case, "answer"))
+    print(f"\n{case.data['escalation_guidance']}")
+    _items("key fields", case.data["iocs"])
+    _items("learning goals", case.data["learning_objectives"])
+    _items("mitre att&ck", [f"{t['id']}  {t['name']}" for t in case.data["mitre_attack"]])
+
+
+def _write_events(path: Path, events: list[dict[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(item) + "\n" for item in events), encoding="utf-8")
+    print(path)
+
+
+def cmd_export_alerts(args: argparse.Namespace) -> None:
+    record = read_run(args.run_id)
+    alerts = _client().get_alerts(record["source_document_ids"])
+    _write_events(EXPORTS_DIR / f"alerts-{args.run_id}.ndjson", alerts)
+    print(f"run {args.run_id} | alerts exported = {len(alerts)}", file=sys.stderr)
+    if not alerts:
+        print("empty export. for a recent run, wait a minute and try again.", file=sys.stderr)
+
+
+def cmd_export_splunk_pack(args: argparse.Namespace) -> None:
     output = Path(args.output) if args.output else EXPORTS_DIR / f"{args.pack}-splunk-hec.ndjson"
-    events = render_splunk_events(args.pack)
-    output.write_text("".join(json.dumps(item) + "\n" for item in events), encoding="utf-8")
-    print(output)
-    return 0
+    _write_events(output, render_splunk_events(args.pack))
 
 
-def cmd_reset(_: argparse.Namespace) -> int:
-    ensure_env_file()
-    env = load_env()
-    try:
-        compose("stop", "web-gateway", "juice-shop")
-    except RuntimeError:
-        pass
-    ElasticClient(runtime_config(env)).delete_lab_data()
-    print("Scenario services stopped and SIEM lab data removed.")
-    return 0
+def cmd_reset(args: argparse.Namespace) -> None:
+    if not args.yes:
+        print("reset deletes indexed lab events and alerts. local exports and passwords stay.")
+        if not sys.stdin.isatty() or input("type reset to confirm > ").strip() != "reset":
+            raise ValueError("nothing changed. use ./lab reset --yes to confirm or ./lab stop to pause")
+    client = _client()
+    stop_web()
+    client.delete_lab_data()
+    print("lab events and alerts removed. local exports, passwords and rules were kept.")
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="siem-lab", description="Control the local SIEM lab.")
-    subparsers = parser.add_subparsers(dest="command", required=True)
+    parser = argparse.ArgumentParser(
+        prog="siem-lab",
+        description="try ./lab practice for your first case. only python is needed.",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
 
-    bootstrap = subparsers.add_parser("bootstrap", help="Create .env, directories, and ensure docker compose.")
-    bootstrap.set_defaults(func=cmd_bootstrap)
+    offline = commands.add_parser("practice", help="investigate recorded events without docker")
+    offline.add_argument("name", nargs="?", help="case number or id, defaults to the first case")
+    offline.add_argument(
+        "--decision", choices=["close", "escalate"], help="compare a decision with the case notes"
+    )
+    offline.set_defaults(func=cmd_practice)
 
-    first_run = subparsers.add_parser("first-run", help="Do the easiest end-to-end local lab setup.")
-    first_run.set_defaults(func=cmd_first_run)
+    cases = commands.add_parser("case", help="list cases, investigate in kibana or check an answer")
+    case_commands = cases.add_subparsers(dest="case_command", required=True)
+    case_commands.add_parser("list", help="show the learning path").set_defaults(func=cmd_case_list)
+    for name, handler, help_text in [
+        ("start", cmd_case_start, "load recorded evidence into elastic and check for alerts"),
+        ("review", cmd_case_review, "get search filters and questions for a run"),
+        ("hint", cmd_case_hint, "show clues offline"),
+        ("answer", cmd_case_answer, "read the analyst's notes offline"),
+    ]:
+        command = case_commands.add_parser(name, help=help_text)
+        command.add_argument("name", help="case number from ./lab case list or the original case id")
+        if name == "review":
+            command.add_argument("--run-id", required=True)
+        command.set_defaults(func=handler)
 
-    up = subparsers.add_parser("up", help="Start the lab core.")
+    commands.add_parser("first-run", help="start elastic and load the first case").set_defaults(
+        func=cmd_first_run
+    )
+    commands.add_parser("bootstrap", help="check docker and create local settings").set_defaults(
+        func=cmd_bootstrap
+    )
+    up = commands.add_parser("up", help="start or resume elastic")
     up.add_argument("target", choices=["core"])
     up.set_defaults(func=cmd_up)
+    commands.add_parser("stop", help="stop the lab and keep your data").set_defaults(func=cmd_stop)
 
-    replay = subparsers.add_parser("replay", help="Replay a canonical pack into Elasticsearch.")
+    replay = commands.add_parser("replay", help="load a sample pack into elastic")
     replay.add_argument("pack", choices=available_packs())
     replay.add_argument("--run-id")
     replay.add_argument("--scenario-id")
     replay.add_argument("--expected-outcome")
     replay.set_defaults(func=cmd_replay)
 
-    scenario = subparsers.add_parser("scenario", help="Run or stop scenarios.")
+    scenario = commands.add_parser("scenario", help="run a scenario or stop web services")
     scenario_sub = scenario.add_subparsers(dest="scenario_command", required=True)
-    scenario_run = scenario_sub.add_parser("run", help="Run a scenario.")
-    scenario_run.add_argument("name", choices=available_scenarios())
-    scenario_run.set_defaults(func=cmd_scenario_run)
-    scenario_stop = scenario_sub.add_parser("stop", help="Stop a scenario.")
-    scenario_stop.add_argument("name", choices=available_scenarios())
-    scenario_stop.set_defaults(func=cmd_scenario_stop)
+    for name, handler in [("run", cmd_scenario_run), ("stop", cmd_scenario_stop)]:
+        command = scenario_sub.add_parser(name)
+        command.add_argument("name", choices=available_scenarios())
+        command.set_defaults(func=handler)
 
-    case = subparsers.add_parser("case", help="Run guided analyst cases.")
-    case_sub = case.add_subparsers(dest="case_command", required=True)
-    case_list = case_sub.add_parser("list", help="List the guided analyst cases.")
-    case_list.set_defaults(func=cmd_case_list)
-    case_start = case_sub.add_parser("start", help="Start a guided case.")
-    case_start.add_argument("name", choices=available_cases())
-    case_start.set_defaults(func=cmd_case_start)
-    case_review = case_sub.add_parser("review", help="Review a case after running it.")
-    case_review.add_argument("name", choices=available_cases())
-    case_review.add_argument("--run-id", required=True)
-    case_review.set_defaults(func=cmd_case_review)
-    case_hint = case_sub.add_parser("hint", help="Show hints for a case.")
-    case_hint.add_argument("name", choices=available_cases())
-    case_hint.set_defaults(func=cmd_case_hint)
-    case_answer = case_sub.add_parser("answer", help="Reveal the answer key for a case.")
-    case_answer.add_argument("name", choices=available_cases())
-    case_answer.set_defaults(func=cmd_case_answer)
+    export = commands.add_parser("export", help="save alerts for one run or render a pack offline")
+    formats = export.add_subparsers(dest="export_command", required=True)
+    alerts = formats.add_parser("alerts", help="save current alerts for one run")
+    alerts.add_argument("run_id")
+    alerts.set_defaults(func=cmd_export_alerts)
+    splunk = formats.add_parser("splunk-pack", help="write splunk hec events without sending them")
+    splunk.add_argument("pack", choices=available_packs())
+    splunk.add_argument("--output")
+    splunk.set_defaults(func=cmd_export_splunk_pack)
 
-    export = subparsers.add_parser("export", help="Export alerts or Splunk-style pack output.")
-    export_sub = export.add_subparsers(dest="export_command", required=True)
-    export_alerts = export_sub.add_parser("alerts", help="Export alerts by run id.")
-    export_alerts.add_argument("run_id")
-    export_alerts.set_defaults(func=cmd_export_alerts)
-    export_splunk = export_sub.add_parser("splunk-pack", help="Render a pack into Splunk HEC-style events.")
-    export_splunk.add_argument("pack", choices=available_packs())
-    export_splunk.add_argument("--output")
-    export_splunk.set_defaults(func=cmd_export_splunk_pack)
-
-    reset = subparsers.add_parser("reset", help="Stop scenario services and remove lab data.")
+    reset = commands.add_parser("reset", help="delete indexed lab events and alerts")
+    reset.add_argument("--yes", action="store_true", help="confirm deletion without a prompt")
     reset.set_defaults(func=cmd_reset)
-
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
-    args = parser.parse_args(argv)
+    arguments = sys.argv[1:] if argv is None else argv
+    if not arguments:
+        parser.print_help()
+        return 0
+    args = parser.parse_args(arguments)
     try:
-        return args.func(args)
-    except Exception as exc:
+        args.func(args)
+    except (OSError, RuntimeError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("\nstopped. use ./lab stop if you want to pause the elastic lab.", file=sys.stderr)
+        return 130
+    return 0
 
 
 if __name__ == "__main__":

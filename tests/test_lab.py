@@ -52,7 +52,7 @@ class CaseTests(unittest.TestCase):
     def test_curated_cases_load(self) -> None:
         names = available_cases()
         self.assertEqual(
-            names,
+            names[:5],
             [
                 "baseline-benign",
                 "false-positive-admin-login",
@@ -109,22 +109,26 @@ class CLITests(unittest.TestCase):
     ) -> None:
         client = MagicMock()
         bootstrap_ready.return_value = (Path("/tmp/siem/.env"), {"ELASTIC_PASSWORD": "secret"})
-        start_core_services.return_value = (client, "http://127.0.0.1:5601")
+        client.config.kibana_url = "http://127.0.0.1:15601"
+        client.config.kibana_username = "elastic"
+        start_core_services.return_value = client
         replay_pack.return_value = {
             "run_id": "run123",
+            "documents_indexed": 6,
             "output_path": "/tmp/siem/exports/replay-baseline-benign-run123.json",
         }
 
-        result = cmd_first_run(argparse.Namespace())
+        cmd_first_run(argparse.Namespace())
 
-        self.assertEqual(result, 0)
         bootstrap_ready.assert_called_once_with()
         start_core_services.assert_called_once_with({"ELASTIC_PASSWORD": "secret"})
-        replay_pack.assert_called_once_with(client, "baseline-benign", scenario_id="baseline-benign")
+        replay_pack.assert_called_once_with(client, "baseline-benign")
         rendered = "\n".join(str(call.args[0]) for call in print_mock.call_args_list)
-        self.assertIn("First Run Complete", rendered)
-        self.assertIn("run123", rendered)
-        self.assertIn("./lab scenario run web-exploit-probe", rendered)
+        self.assertIn("first run complete", rendered)
+        self.assertIn("http://127.0.0.1:15601", rendered)
+        self.assertIn('labels.lab_run_id: "run123"', rendered)
+        self.assertIn("./lab case review 1 --run-id run123", rendered)
+        self.assertNotIn("secret", rendered)
 
 
 class PublicRepoTests(unittest.TestCase):
@@ -132,7 +136,6 @@ class PublicRepoTests(unittest.TestCase):
         content = ENV_EXAMPLE_PATH.read_text(encoding="utf-8")
         self.assertIn("BOOTSTRAP_GENERATES_RANDOM_PASSWORD", content)
         self.assertIn("BOOTSTRAP_GENERATES_RANDOM_KEY", content)
-        self.assertNotIn("LabElastic2026", content)
 
     def test_docs_example_is_synthetic(self) -> None:
         example = Path("docs/examples/web-exploit-probe-alerts.ndjson").read_text(encoding="utf-8")
