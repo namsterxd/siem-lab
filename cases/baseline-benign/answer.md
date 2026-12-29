@@ -1,9 +1,9 @@
-close as routine activity.
+**close as routine activity.**
 
-on `ubuntu-app-01`, the `ansible` account starts a package update. one minute later the same computer makes a dns lookup, a request for a server address. both activities fit the morning schedule. timing alone cannot prove that one caused the other.
+on `ubuntu-app-01`, `sudo` records the `ansible` account running a package list update as root. two seconds later `dnsmasq` records a lookup for `archive.ubuntu.com`. both match the maintenance plan. the lookup alone cannot identify the program that requested it.
 
-the other four events show a login, a backup task, a health check and a container restart. none matches a lab rule.
+the other four records cover jump host access, log rotation, monitoring and a container start. each fits the shift handover.
 
 **example note**
 
-six events reviewed. the update and lookup on ubuntu-app-01 fit the maintenance window. no unexpected account or action stands out. close and keep the events for comparison.
+reviewed six events against ops-1068. the package update and dns query on ubuntu-app-01 match the scheduled account and mirror. close and retain this sample for comparison.

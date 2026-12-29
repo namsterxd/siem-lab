@@ -1,9 +1,9 @@
-close as approved maintenance.
+**close as approved maintenance.**
 
-the successful root login matches the rule exactly. the next event is a privileged session one minute later. the account, source address and database host match ticket 42. that independent approval is the reason to close.
+`Accepted publickey` triggered the root login rule. the session opened under the same ssh process, `18462`. the disconnect has the same source port, `52918`.
 
-the lab calls this a false positive for an incident. some teams call a correct alert on approved activity a benign positive.
+**ticket 42** covers this host, source and database check. the sudo record shows the command one minute after login. it does not show the result of the check.
 
 **example note**
 
-root logged in to prod-db-01 from 10.10.0.5 and started a privileged session one minute later. verified against ticket 42. close as approved maintenance.
+root connected to prod-db-01 from 10.10.0.5. matched port 52918 to bastion session b-9021 and the postgres check to ticket 42. disconnected after 64 seconds. close.

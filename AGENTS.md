@@ -4,7 +4,7 @@
 
 this repo is a small local elastic siem lab for learning and validation. it is intentionally lightweight, beginner-friendly, and mostly standard-library python plus docker compose.
 
-the beginner path starts with `./lab practice`. it reads the same evidence offline as the guided elastic cases. case numbers come from `starter_path_order`. keep decisions out of the case list, brief and review.
+the beginner path starts with `./lab practice`. it reads the same evidence offline as the guided elastic cases. case numbers come from `starter_path_order`. keep decisions out of the case list, brief, context and review.
 
 the optional elastic flow is:
 
@@ -25,10 +25,11 @@ the optional elastic flow is:
 - `siem_lab/scenarios.py`: load scenario json, run replay or live-web scenarios, write run manifests
 - `siem_lab/cases.py`: guided case loading, validation, and search filters
 - `siem_lab/practice.py`: offline timelines, prompts and decision feedback
+- `siem_lab/terminal.py`: terminal emphasis, text wrapping and plain output for pipes
 - `siem_lab/runs.py`: run id checks, saved records and alert names
 - `packs/`: replayable event data, one json document per line
 - `scenarios/`: scenario definitions keyed by filename stem
-- `cases/<case-id>/`: `case.json`, `brief.md`, and `answer.md`
+- `cases/<case-id>/`: `case.json`, `brief.md`, `context.md` and `answer.md`
 - `rules/custom-rules.json`: custom lab detection rules
 - `configs/nginx/default.conf`: web gateway config for live-web scenarios
 - `compose.yaml`: local elastic/kibana/juice-shop stack
@@ -65,6 +66,7 @@ the optional elastic flow is:
 - one json object per line
 - each document should include `target_index`
 - `@timestamp` may use placeholders like `__NOW_MINUS_150__`
+- use synthetic service log lines for `message`. keep their timestamps and values consistent with the event fields. see `docs/extending.md` for timestamp formats.
 
 ### scenarios
 
@@ -77,7 +79,7 @@ the optional elastic flow is:
 ### cases
 
 - file location: `cases/<name>/`
-- each case needs `case.json`, `brief.md`, and `answer.md`
+- each case needs `case.json`, `brief.md`, `context.md` and `answer.md`
 - `case.json` must include all required keys enforced in `siem_lab/cases.py`
 - `scenario_id` must point to a real scenario
 
@@ -100,6 +102,7 @@ the optional elastic flow is:
 ./lab scenario run web-exploit-probe
 ./lab scenario stop web-exploit-probe
 ./lab case list
+./lab case context 2
 ./lab case start web-exploit-probe
 ./lab case review web-exploit-probe --run-id <run-id>
 ./lab export alerts <run-id>

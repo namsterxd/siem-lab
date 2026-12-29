@@ -1,3 +1,3 @@
-two requests for sensitive-looking files appear during a scheduled web check. the asset register lists 10.10.0.200 as the approved scanner for this window.
+**queue review**  |  soc-1852  |  web gateway
 
-the lab marks verified scanner events with `labels.allowlisted`. the web rule skips events marked true. do the source and label agree?
+the web team saw requests for two sensitive paths. no alert reached your queue. **which requests belong together, and why might the rule skip them?**

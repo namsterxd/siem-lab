@@ -1,3 +1,3 @@
-your shift starts with six events. the operations team schedules backups, software updates and a web deployment each morning.
+**shift handover**  |  ops-1068  |  morning change window
 
-find two events on the same computer. how might they fit together? decide whether another analyst needs to investigate.
+the night analyst left six records for review. **which computer appears twice?** check the work schedule before deciding whether the events fit together.

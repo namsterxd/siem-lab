@@ -23,6 +23,7 @@ from .packs import available_packs, prepare_pack_documents, render_splunk_events
 from .practice import practice
 from .runs import check_new_run, checked_id, read_run, rule_names, save_run
 from .scenarios import available_scenarios, run_scenario, stop_scenario, stop_web
+from .terminal import accent, bold, prose
 
 
 def _client() -> ElasticClient:
@@ -121,18 +122,18 @@ def cmd_first_run(_: argparse.Namespace) -> None:
     result = _replay_pack(client, baseline.scenario_id)
     run_id = result["run_id"]
     print(f"""
-first run complete | {result["documents_indexed"]} events | run {run_id}
+{accent("first run complete")} | {result["documents_indexed"]} events | run {bold(run_id)}
 
-1. open {client.config.kibana_url} and sign in as {client.config.kibana_username}.
-   use the ELASTIC_PASSWORD value in {path}
-2. open discover, select SIEM Lab Logs and set the time range to the last 30 minutes.
+1. open {bold(client.config.kibana_url)} and sign in as {bold(client.config.kibana_username)}.
+   use the {bold("ELASTIC_PASSWORD")} value in {path}
+2. open {bold("discover")}, select {bold("SIEM Lab Logs")} and set the time range to the {bold("last 30 minutes")}.
    paste this filter into the search bar and press enter
 
-   {render_suggested_filters(baseline, run_id)[0]}
+   {accent(render_suggested_filters(baseline, run_id)[0])}
 
 3. find the two events from the same host. review the case in this terminal
 
-   ./lab case review {baseline.starter_path_order} --run-id {run_id}
+   {bold(f"./lab case review {baseline.starter_path_order} --run-id {run_id}")}
 
 the first run loads events immediately. rules check for alerts about once a minute.
 stop and keep your data with ./lab stop""")
@@ -156,8 +157,11 @@ def cmd_scenario_stop(args: argparse.Namespace) -> None:
 
 def cmd_case_list(_: argparse.Namespace) -> None:
     for case in load_all_cases():
-        print(f"{case.starter_path_order}  {case.title}  ({case.data['difficulty']})")
-    print("\nstart offline with ./lab practice or use ./lab case start 1 after ./lab first-run")
+        print(f"{accent(str(case.starter_path_order))}  {bold(case.title)}  ({case.data['difficulty']})")
+    print(
+        "\n"
+        + prose("start offline with `./lab practice` or use `./lab case start 1` after `./lab first-run`")
+    )
 
 
 def cmd_practice(args: argparse.Namespace) -> None:
@@ -166,20 +170,21 @@ def cmd_practice(args: argparse.Namespace) -> None:
 
 
 def _overview(case: Case) -> None:
-    print(f"case {case.starter_path_order} | {case.title}\n")
-    print(read_case_doc(case, "brief"), flush=True)
+    print(f"{accent(f'case {case.starter_path_order}')} | {bold(case.title)}\n")
+    print(read_case_doc(case, "brief"))
+    print(f"\n{bold('check the records')}   ./lab case context {case.starter_path_order}", flush=True)
 
 
 def _evidence(result: dict[str, Any]) -> None:
     run_id = result["run_id"]
-    print(f"\nrun {run_id} | {result['documents_indexed']} events")
+    print(f"\nrun {accent(run_id)} | {result['documents_indexed']} events")
     if "alerts" not in result:
         print("alerts were not checked. export this run to check now.")
     else:
         alerts = result["alerts"]
         print(f"alerts at the time of the run = {len(alerts)}")
         for name in rule_names(alerts):
-            print(f"  {name}")
+            print(f"  {bold(name)}")
         if not alerts and result.get("expected_alerts"):
             print(
                 "a rule may still be running. retry the export in a minute and check rule status in kibana."
@@ -191,12 +196,12 @@ def cmd_case_start(args: argparse.Namespace) -> None:
     _overview(case)
     result = _scenario(case.scenario_id, guided=True)
     _evidence(result)
-    print(f"\nreview  ./lab case review {case.starter_path_order} --run-id {result['run_id']}")
+    print(f"\n{accent('review')}  ./lab case review {case.starter_path_order} --run-id {result['run_id']}")
 
 
 def _items(title: str, items: list[str]) -> None:
     if items:
-        print(f"\n{title}")
+        print(f"\n{accent(title)}")
         for item in items:
             print(f"  - {item}")
 
@@ -215,9 +220,13 @@ def cmd_case_review(args: argparse.Namespace) -> None:
     _items("evidence to check", case.data["evidence_to_check"])
     _items("questions for your case note", case.data["triage_questions"])
     number = case.starter_path_order
-    print(f"\ncheck alerts now    ./lab export alerts {args.run_id}")
-    print(f"get a hint          ./lab case hint {number}")
-    print(f"compare your note   ./lab case answer {number}")
+    print(f"\n{bold('check alerts now')}    ./lab export alerts {args.run_id}")
+    print(f"{bold('get a hint')}          ./lab case hint {number}")
+    print(f"{bold('compare your note')}   ./lab case answer {number}")
+
+
+def cmd_case_context(args: argparse.Namespace) -> None:
+    print(read_case_doc(load_case(args.name), "context"))
 
 
 def cmd_case_hint(args: argparse.Namespace) -> None:
@@ -228,7 +237,7 @@ def cmd_case_hint(args: argparse.Namespace) -> None:
 def cmd_case_answer(args: argparse.Namespace) -> None:
     case = load_case(args.name)
     print(read_case_doc(case, "answer"))
-    print(f"\n{case.data['escalation_guidance']}")
+    print(f"\n{prose(case.data['escalation_guidance'])}")
     _items("key fields", case.data["iocs"])
     _items("learning goals", case.data["learning_objectives"])
     _items("mitre att&ck", [f"{t['id']}  {t['name']}" for t in case.data["mitre_attack"]])
@@ -256,7 +265,7 @@ def cmd_export_splunk_pack(args: argparse.Namespace) -> None:
 
 def cmd_reset(args: argparse.Namespace) -> None:
     if not args.yes:
-        print("reset deletes indexed lab events and alerts. local exports and passwords stay.")
+        print(prose("**reset deletes indexed lab events and alerts.** local exports and passwords stay."))
         if not sys.stdin.isatty() or input("type reset to confirm > ").strip() != "reset":
             raise ValueError("nothing changed. use ./lab reset --yes to confirm or ./lab stop to pause")
     client = _client()
@@ -285,6 +294,7 @@ def build_parser() -> argparse.ArgumentParser:
     for name, handler, help_text in [
         ("start", cmd_case_start, "load recorded evidence into elastic and check for alerts"),
         ("review", cmd_case_review, "get search filters and questions for a run"),
+        ("context", cmd_case_context, "look up a change ticket, asset record or shift note offline"),
         ("hint", cmd_case_hint, "show clues offline"),
         ("answer", cmd_case_answer, "read the analyst's notes offline"),
     ]:

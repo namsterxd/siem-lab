@@ -98,13 +98,17 @@ class RunTests(unittest.TestCase):
 
     def test_guided_web_case_only_uses_recorded_evidence(self):
         client = Mock()
-        client.bulk_index.return_value = ["a", "b"]
+        client.bulk_index.return_value = ["a", "b", "c"]
         client.wait_for_alerts.return_value = [self.alert]
         with patch("siem_lab.scenarios._web_documents") as live:
             result = run_scenario("web-exploit-probe", client, 1, guided=True)
         live.assert_not_called()
         self.assertEqual(read_run(result["run_id"]), result)
-        self.assertEqual(result["documents_indexed"], 2)
+        self.assertEqual(result["documents_indexed"], 3)
+        events = client.bulk_index.call_args.args[0]
+        self.assertEqual([event["http"]["response"]["status_code"] for event in events], [404, 200, 403])
+        self.assertNotEqual(events[0]["source"], events[1]["source"])
+        self.assertEqual(events[0]["source"], events[2]["source"])
 
     def test_reset_needs_confirmation(self):
         with patch("siem_lab.cli._client") as client, patch("siem_lab.cli.stop_web") as stop:

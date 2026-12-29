@@ -23,8 +23,8 @@
     "what additional information could explain this sequence?"
   ],
   "evidence_to_check": [
-    "read process.name and process.parent.name in time order",
-    "compare the host and account in both events"
+    "match process.pid and process.entity_id to the corresponding parent fields in the next record",
+    "compare the host and account to the endpoint inventory"
   ],
   "suggested_filters": [
     "labels.lab_run_id: \"{run_id}\"",
@@ -32,21 +32,25 @@
     "labels.lab_run_id: \"{run_id}\" and process.name: \"powershell.exe\""
   ],
   "hints": [
-    "a parent process starts another program, called its child.",
-    "look for the encoded option and then check which program launched cmd.exe."
+    "a parent process starts another program, called its child. compare ProcessId in one event with ParentProcessId in the other.",
+    "check the longer ProcessGuid as well. compare the user and parent program with the inventory job in context."
   ],
   "iocs": [
-    "process.name=powershell.exe",
-    "powershell.command.value=*EncodedCommand*",
-    "process.parent.name=powershell.exe"
+    "host.name=ws-fin-023",
+    "user.name=j.lee",
+    "process.pid=6840",
+    "process.parent.pid=6840"
   ],
   "escalation_guidance": "ask the endpoint team to verify the script source, account owner and any authorized automation.",
   "recommended_action": "escalate",
   "practice_fields": [
-    "host.name",
+    "event.code",
+    "user.domain",
     "user.name",
     "process.name",
+    "process.pid",
     "process.parent.name",
-    "message"
+    "process.parent.pid",
+    "process.command_line"
   ]
 }

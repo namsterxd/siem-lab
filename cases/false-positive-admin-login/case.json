@@ -19,12 +19,12 @@
   ],
   "triage_questions": [
     "which event matches the successful root login rule?",
-    "do both events fit the approved work?",
-    "what would you check if a field differed?"
+    "which two fields link the login and disconnect?",
+    "does the command match the account and task on the ticket?"
   ],
   "evidence_to_check": [
     "compare user.name, source.ip and host.name with the maintenance ticket",
-    "check the order and time gap between the actions"
+    "match the source port with the bastion audit and check the command against the scope"
   ],
   "suggested_filters": [
     "labels.lab_run_id: \"{run_id}\"",
@@ -32,21 +32,24 @@
     "labels.lab_run_id: \"{run_id}\" and event.dataset: \"lab.auth\""
   ],
   "hints": [
-    "root is a powerful administrator account. sudo lets an account perform privileged work.",
-    "match all three details in the change record. a familiar account name alone is weak evidence."
+    "sshd records remote logins. look for the account and address after Accepted publickey.",
+    "a bastion is a gateway for administrative access. compare its port with the login and disconnect.",
+    "sudo records who requested a command and the account used to run it. check USER and COMMAND."
   ],
   "iocs": [
     "user.name=root",
     "source.ip=10.10.0.5",
     "host.name=prod-db-01"
   ],
-  "escalation_guidance": "if the source, host or timing differs, ask the system owner to verify the work before closing.",
+  "escalation_guidance": "if the source, host or timing differs, verify the work with the system owner.",
   "recommended_action": "close",
   "practice_fields": [
+    "event.action",
     "user.name",
     "source.ip",
-    "host.name",
-    "event.action",
-    "event.outcome"
+    "source.port",
+    "process.pid",
+    "user.effective.name",
+    "process.command_line"
   ]
 }

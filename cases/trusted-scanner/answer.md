@@ -1,9 +1,9 @@
-close as scheduled scanning.
+**close as scheduled scanning.**
 
-both requests came from the registered scanner at 10.10.0.200. each returned 404. the backup path matches part of the web rule, but the rule excludes events carrying the verified allowlist label. both records remain searchable.
+both requests from `10.10.0.200` returned `404`. the source, target and paths match scan-031. the backup path matches part of the web rule, but `labels.allowlisted` is true. the rule excludes that event. you can still find it in the logs.
 
-a user agent is a claim from the client. the lab supplies the trust label in the sample data.
+the `200` belongs to the monitor at `10.10.0.33`. it received a response to its own health check.
 
 **example note**
 
-two failed requests match the scheduled scanner and its inventory entry. the allowlist exclusion worked. close and retain the records.
+two unsuccessful requests from scan-02 match scan-031. verified the source and rule exception. the successful health check came from the monitor. close.

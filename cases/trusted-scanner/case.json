@@ -1,6 +1,6 @@
 {
   "id": "trusted-scanner",
-  "title": "two rejected web requests",
+  "title": "the missing web alert",
   "scenario_id": "trusted-scanner",
   "difficulty": "medium",
   "analyst_role": "first-line analyst",
@@ -23,20 +23,22 @@
     "which field does the rule use to exclude an event?"
   ],
   "evidence_to_check": [
-    "compare source.ip with the approved asset record",
-    "check labels.allowlisted and the two http status codes"
+    "group the requests by source.ip and check url.path for the 200 response",
+    "compare the inventory with labels.allowlisted on the backup request"
   ],
   "suggested_filters": [
     "labels.lab_run_id: \"{run_id}\"",
+    "labels.lab_run_id: \"{run_id}\" and http.response.status_code: 200",
     "labels.lab_run_id: \"{run_id}\" and labels.allowlisted: true"
   ],
   "hints": [
-    "404 means the requested resource was not found.",
-    "a user agent is a name sent by the client. check the asset record and the label the lab assigned."
+    "the first address on each line is the client. group the requests by that address.",
+    "200 indicates success. 404 means the resource was not found. 403 means access was refused.",
+    "a user agent is a name supplied by the client. check the inventory and the label assigned by the lab."
   ],
   "iocs": [
     "source.ip=10.10.0.200",
-    "user_agent.original=TrustedScanner/1.0"
+    "labels.allowlisted=true"
   ],
   "escalation_guidance": "investigate a mismatch between the inventory, schedule and trust label before relying on the exclusion.",
   "recommended_action": "close",
@@ -44,6 +46,7 @@
     "source.ip",
     "url.path",
     "http.response.status_code",
+    "http.response.body.bytes",
     "user_agent.original",
     "labels.allowlisted"
   ]

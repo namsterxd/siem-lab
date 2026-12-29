@@ -116,6 +116,7 @@ class ContentTests(unittest.TestCase):
             "remote_addr": "127.0.0.1",
         }
         event = _parse_gateway_logs(json.dumps(log), "sample", "test01", "benign")[0]
+        self.assertEqual(event["message"], json.dumps(log))
         self.assertNotIn("allowlisted", event["labels"])
         self.assertEqual(event["lab"]["run"]["id"], "test01")
 

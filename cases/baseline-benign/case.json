@@ -26,16 +26,20 @@
     "labels.lab_run_id: \"{run_id}\" and host.name: \"ubuntu-app-01\""
   ],
   "hints": [
-    "look for the same host in two different types of log.",
-    "a computer often looks up a server address when it updates software."
+    "the bold text next to the utc timestamp is the computer name. look for a repeat.",
+    "apt-get update refreshes a list of packages. check the domain in the dns query against the operations calendar."
   ],
   "iocs": [],
   "escalation_guidance": "reopen if the update came from an unexpected account or contacted a site outside the approved update process.",
   "recommended_action": "close",
   "practice_fields": [
-    "host.name",
-    "user.name",
     "event.action",
-    "message"
+    "user.name",
+    "user.effective.name",
+    "source.ip",
+    "process.command_line",
+    "dns.question.name",
+    "url.path",
+    "container.name"
   ]
 }

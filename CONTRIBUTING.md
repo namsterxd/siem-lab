@@ -23,9 +23,10 @@ siem-lab practice
 
 ## when adding or changing a lesson
 
-- use [the example case guide](docs/extending.md). keep case numbers unique and preserve existing ids.
-- write a brief that gives enough context to decide. keep the answer and its reasoning in the review.
-- use synthetic evidence. keep real logs, passwords, personal paths, `.env`, `state/` and `exports/` out of git.
+- use [the example case guide](docs/extending.md). **keep case numbers unique** and preserve existing ids.
+- open with a question. use `context.md` for supporting records and `answer.md` for the decision. keep service messages and parsed fields consistent. check both with `logs` and `fields`.
+- **use synthetic evidence.** keep real logs, passwords, personal paths, `.env`, `state/` and `exports/` out of git.
+- when changing the interface, check the terminal and plain output. refresh affected screenshots in `docs/assets/` after checking for secrets and personal details.
 - add tests for changed behavior. check the tutorial commands against what the terminal actually prints.
 - if changing rules, try a matching pack and a quiet pack in your own local elastic lab. check the run id in the exported alerts.
 

@@ -4,6 +4,7 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 from typing import Any
 
 from .config import PACKS_DIR
@@ -45,18 +46,40 @@ def load_pack(name: str) -> list[dict[str, Any]]:
             raise ValueError(f"{location} needs an @timestamp")
         if timestamp.startswith("__") and not re.fullmatch(r"__NOW_MINUS_[0-9]+__", timestamp):
             raise ValueError(f"{location} needs a timestamp like __NOW_MINUS_150__")
+        if not isinstance(event.get("message"), str) or not event["message"].strip():
+            raise ValueError(f"{location} needs a log message")
         documents.append(event)
     if not documents:
         raise ValueError(f"{path.name} contains no events")
     return documents
 
 
-def _resolve_timestamp(value: str) -> str:
-    if value.startswith(TIMESTAMP_PREFIX) and value.endswith(TIMESTAMP_SUFFIX):
-        seconds = int(value[len(TIMESTAMP_PREFIX) : -len(TIMESTAMP_SUFFIX)])
-        resolved = datetime.now(timezone.utc) - timedelta(seconds=seconds)
-        return resolved.isoformat().replace("+00:00", "Z")
-    return value
+def _timed_documents(name: str) -> list[dict[str, Any]]:
+    """use one clock for the whole pack, including timestamps inside source messages."""
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    documents = load_pack(name)
+    for doc in documents:
+        value = doc["@timestamp"]
+        if value.startswith(TIMESTAMP_PREFIX):
+            seconds = int(value[len(TIMESTAMP_PREFIX) : -len(TIMESTAMP_SUFFIX)])
+            stamp = now - timedelta(seconds=seconds)
+        else:
+            stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if stamp.tzinfo is None:
+                raise ValueError(f"{name} needs a timezone in @timestamp")
+            stamp = stamp.astimezone(timezone.utc)
+        doc["@timestamp"] = stamp.isoformat().replace("+00:00", "Z")
+        message = doc["message"]
+        if "__NGINX_TIME__" in message:
+            # nginx uses english month names regardless of the learner's locale.
+            month = format_datetime(stamp).split()[2]
+            message = message.replace("__NGINX_TIME__", f"{stamp:%d}/{month}/{stamp:%Y:%H:%M:%S %z}")
+        message = message.replace("__EPOCH__", f"{stamp.timestamp():.3f}")
+        message = message.replace(
+            "__SYSMON_TIME__", stamp.replace(tzinfo=None).isoformat(" ", "milliseconds")
+        )
+        doc["message"] = message.replace("__ISO_TIME__", doc["@timestamp"])
+    return documents
 
 
 def prepare_pack_documents(
@@ -66,9 +89,8 @@ def prepare_pack_documents(
     scenario_id: str,
     expected_outcome_override: str | None = None,
 ) -> PackResult:
-    documents = load_pack(name)
+    documents = _timed_documents(name)
     for doc in documents:
-        doc["@timestamp"] = _resolve_timestamp(doc["@timestamp"])
         labels = doc.setdefault("labels", {})
         labels["lab_run_id"] = run_id
         labels["lab_scenario_id"] = scenario_id
@@ -84,10 +106,8 @@ def prepare_pack_documents(
 
 def render_splunk_events(name: str) -> list[dict[str, Any]]:
     events: list[dict[str, Any]] = []
-    for event in load_pack(name):
-        resolved = _resolve_timestamp(event["@timestamp"])
-        event_time = datetime.fromisoformat(resolved.replace("Z", "+00:00")).timestamp()
-        event["@timestamp"] = resolved
+    for event in _timed_documents(name):
+        event_time = datetime.fromisoformat(event["@timestamp"].replace("Z", "+00:00")).timestamp()
         host_name = event.get("host", {}).get("name", "siem-lab")
         sourcetype = event.get("event", {}).get("dataset", "lab:generic")
         events.append(

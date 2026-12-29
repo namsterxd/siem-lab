@@ -7,6 +7,7 @@ from typing import Any
 
 from .config import CASES_DIR
 from .scenarios import load_scenario
+from .terminal import prose
 
 REQUIRED_KEYS = {
     "id",
@@ -56,6 +57,10 @@ class Case:
         return self.path / "brief.md"
 
     @property
+    def context_path(self) -> Path:
+        return self.path / "context.md"
+
+    @property
     def answer_path(self) -> Path:
         return self.path / "answer.md"
 
@@ -102,7 +107,7 @@ def load_all_cases() -> list[Case]:
         case = Case(path=path.parent, data=_load_case_data(path))
         if case.starter_path_order < 1 or any(c.starter_path_order == case.starter_path_order for c in cases):
             raise ValueError(f"{case.id} needs a unique positive starter_path_order")
-        for doc_path in (case.brief_path, case.answer_path):
+        for doc_path in (case.brief_path, case.context_path, case.answer_path):
             if not doc_path.is_file():
                 raise FileNotFoundError(f"missing case document {doc_path}")
         cases.append(case)
@@ -115,7 +120,7 @@ def load_all_cases() -> list[Case]:
 
 def read_case_doc(case: Case, doc_name: str) -> str:
     doc_path = case.path / f"{doc_name}.md"
-    return doc_path.read_text(encoding="utf-8").strip().replace("`", "").replace("**", "")
+    return prose(doc_path.read_text(encoding="utf-8").strip())
 
 
 def render_suggested_filters(case: Case, run_id: str) -> list[str]:

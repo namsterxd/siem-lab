@@ -120,7 +120,7 @@ def _parse_gateway_logs(
             {
                 "target_index": "logs-lab.web-default",
                 "@timestamp": payload["ts"],
-                "message": f"{payload['request_method']} {payload['request_uri']} -> {payload['status']}",
+                "message": line,
                 "event": {
                     "dataset": "lab.web",
                     "kind": "event",

@@ -1,9 +1,9 @@
-escalate the unexplained process chain.
+**escalate the unexplained process chain.**
 
-on win-lab-01 the same account appears in both events. the first record contains `-EncodedCommand`, which matches the rule. the second names `powershell.exe` as the parent of `cmd.exe`, which checks account information.
+the first event contains `-EncodedCommand`. its process id is `6840`. the second event lists `6840` as the parent of `cmd.exe`. the full parent process identifier also matches across both records.
 
-encoding can be legitimate. the linked activity and missing change record justify a review. the logs alone do not establish compromise.
+both ran under `CORP\j.lee`. the support record describes a different account and parent for inventory jobs. the redacted argument leaves the script's purpose unknown.
 
 **example note**
 
-on win-lab-01, LAB\student started powershell with an encoded argument. thirty seconds later it launched cmd.exe. no matching maintenance is scheduled. escalate for verification of the script and user activity.
+on ws-fin-023, powershell launched cmd.exe after 30 seconds. the account and parent differ from routine inventory work. escalate to verify the activity with the user and endpoint team.

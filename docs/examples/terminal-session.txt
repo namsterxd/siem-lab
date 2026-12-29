@@ -1,51 +1,92 @@
-shortened example with synthetic ids
+example session with synthetic data. your timestamps and run ids will differ.
 
 $ ./lab case list
 1  the morning shift  (easy)
 2  a login on the database server  (easy)
-3  two rejected web requests  (medium)
-4  another pair of web requests  (medium)
+3  the missing web alert  (medium)
+4  a successful response in the middle  (medium)
 5  two processes on a workstation  (medium)
+
+start offline with ./lab practice or use ./lab case start 1 after ./lab first-run
 
 $ ./lab practice 2
 case 2 | a login on the database server | offline practice
 
-a rule flags a successful login by root, the administrator account. your team tracks planned work in change tickets.
+alert  |  soc-1847  |  successful root login
 
-ticket 42 allows root access from 10.10.0.5 to prod-db-01 for maintenance during this five-minute window. a privileged session is part of the work.
+a rule flagged access to a database server as root, the administrator. which event
+triggered it? check the session against the change ticket.
 
-compare the events to the ticket. which event triggered the rule, and is the activity explained?
+timeline | 4 events | elapsed time and utc
 
-timeline | 2 events | time since the first event
++00:00  2026-12-29 19:53:09Z  prod-db-01  lab.auth
+  sshd[18462]: Accepted publickey for root from 10.10.0.5 port 52918 ssh2: ED25519
+    SHA256:jw6nKk9KrFyWbJbgIq+fmpvDj6o8knjGxraX6NudC+8
 
-+00:00  lab.auth
-        user.name = root
-        source.ip = 10.10.0.5
-        host.name = prod-db-01
-        event.action = login-success
-        event.outcome = success
++00:01  2026-12-29 19:53:10Z  prod-db-01  lab.auth
+  sshd[18462]: pam_unix(sshd:session): session opened for user root(uid=0) by (uid=0)
 
-+01:00  lab.auth
-        user.name = root
-        source.ip = 10.10.0.5
-        host.name = prod-db-01
-        event.action = sudo-session
-        event.outcome = success
++01:00  2026-12-29 19:54:09Z  prod-db-01  lab.auth
+  sudo:     root : TTY=pts/1 ; PWD=/root ; USER=postgres ; COMMAND=/usr/bin/pg_isready -q
 
-pick two facts to support your decision.
-close = record why the activity is explained
-escalate = ask another analyst to investigate
++01:04  2026-12-29 19:54:13Z  prod-db-01  lab.auth
+  sshd[18462]: Disconnected from user root 10.10.0.5 port 52918
 
-choose close, escalate, hint or quit > hint
-root is a powerful administrator account. sudo lets an account perform privileged work.
-choose close, escalate, hint or quit > quit
+type context for supporting records or fields for a breakdown of each log.
+close if explained or escalate for further review. pick two facts.
+
+logs  fields  context  hint  |  close  escalate  quit  > fields
+
+parsed fields | 4 events | elapsed time and utc
+
++00:00  2026-12-29 19:53:09Z  prod-db-01  lab.auth
+        event.action         = login-success
+        user.name            = root
+        source.ip            = 10.10.0.5
+        source.port          = 52918
+        process.pid          = 18462
+
++00:01  2026-12-29 19:53:10Z  prod-db-01  lab.auth
+        event.action         = session-opened
+        user.name            = root
+        process.pid          = 18462
+
++01:00  2026-12-29 19:54:09Z  prod-db-01  lab.auth
+        event.action         = sudo-command
+        user.name            = root
+        user.effective.name  = postgres
+        process.command_line = /usr/bin/pg_isready -q
+
++01:04  2026-12-29 19:54:13Z  prod-db-01  lab.auth
+        event.action         = ssh-disconnect
+        user.name            = root
+        source.ip            = 10.10.0.5
+        source.port          = 52918
+        process.pid          = 18462
+
+logs  fields  context  hint  |  close  escalate  quit  > context
+
+change register  |  ticket 42  |  approved by database operations
+
+scope  sign in as root from bastion 10.10.0.5 to prod-db-01. run pg_isready
+as postgres to check whether the database accepts connections.
+
+window  five minutes from the start of the recorded session.
+
+bastion audit  session b-9021 assigned to the on-call engineer. outbound ssh
+connection to prod-db-01 from local port 52918.
+
+logs  fields  context  hint  |  close  escalate  quit  > hint
+hint  sshd records remote logins. look for the account and address after Accepted
+publickey.
+logs  fields  context  hint  |  close  escalate  quit  > quit
 
 after starting the optional elastic lab with ./lab first-run
 
 $ ./lab case start 4
 ...
-run sampleweb001 | 2 events
-alerts at the time of the run = 2
+run sampleweb001 | 3 events
+alerts at the time of the run = 1
   SIEM Lab - Web Exploit Probe
 
 review  ./lab case review 4 --run-id sampleweb001
@@ -61,7 +102,7 @@ compare your note   ./lab case answer 4
 
 $ ./lab export alerts sampleweb001
 exports/alerts-sampleweb001.ndjson
-run sampleweb001 | alerts exported = 2
+run sampleweb001 | alerts exported = 1
 
 $ ./lab stop
 lab stopped. your data is saved. resume with ./lab up core
