@@ -1,6 +1,6 @@
 # siem lab
 
-a database administrator signs in as `root`. a rule flags it. would you close the alert or ask someone to investigate?
+a database administrator signs in as `root`. a rule flags it, would you close the alert or ask someone to investigate?
 
 work through five short cases using synthetic logs. read a timeline, choose an action and compare your reasoning with an analyst's note. you can do all five offline with **python 3.10 or newer**. the optional docker lab lets you search the same events in kibana and see which rules fire.
 
