@@ -1,16 +1,15 @@
 {
   "id": "windows-encoded-command",
-  "title": "True Positive: Encoded PowerShell",
+  "title": "two processes on a workstation",
   "scenario_id": "windows-encoded-command",
   "difficulty": "medium",
-  "analyst_role": "Tier 1 SOC analyst",
+  "analyst_role": "first-line analyst",
   "case_type": "true-positive-endpoint",
   "starter_path_order": 5,
   "expected_verdict": "true_positive",
   "learning_objectives": [
-    "Recognize why encoded PowerShell stands out in endpoint telemetry",
-    "Correlate a suspicious parent process with a child process",
-    "Practice turning endpoint evidence into a short triage conclusion"
+    "connect a process to its parent",
+    "identify the account and host to include in a handoff"
   ],
   "mitre_attack": [
     {
@@ -19,14 +18,13 @@
     }
   ],
   "triage_questions": [
-    "What process behavior caused the alert?",
-    "What does the parent-child process relationship tell you?",
-    "Would you treat this as suspicious enough to escalate?"
+    "what option in the first event matched the rule?",
+    "which program started the second process?",
+    "what additional information could explain this sequence?"
   ],
   "evidence_to_check": [
-    "The encoded PowerShell command line",
-    "The suspicious child process from PowerShell",
-    "The user and host involved in both events"
+    "read process.name and process.parent.name in time order",
+    "compare the host and account in both events"
   ],
   "suggested_filters": [
     "labels.lab_run_id: \"{run_id}\"",
@@ -34,14 +32,21 @@
     "labels.lab_run_id: \"{run_id}\" and process.name: \"powershell.exe\""
   ],
   "hints": [
-    "Start with the PowerShell command line itself.",
-    "Then look at what launched after it.",
-    "This case is meant to feel like straightforward suspicious endpoint behavior."
+    "a parent process starts another program, called its child.",
+    "look for the encoded option and then check which program launched cmd.exe."
   ],
   "iocs": [
     "process.name=powershell.exe",
     "powershell.command.value=*EncodedCommand*",
     "process.parent.name=powershell.exe"
   ],
-  "escalation_guidance": "Escalate as suspicious PowerShell execution with a follow-on child process, and include the host, user, and command-line evidence."
+  "escalation_guidance": "ask the endpoint team to verify the script source, account owner and any authorized automation.",
+  "recommended_action": "escalate",
+  "practice_fields": [
+    "host.name",
+    "user.name",
+    "process.name",
+    "process.parent.name",
+    "message"
+  ]
 }

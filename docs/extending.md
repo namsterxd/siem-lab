@@ -1,53 +1,66 @@
-# Extending The Lab
+# command reference and adding a case
 
-Once the basic lab makes sense, you can add your own practice cases.
+## choose a command
 
-## Simple Idea
+| goal | example | effect |
+| --- | --- | --- |
+| list the cases | `./lab case list` | read the numbered learning path |
+| practice offline | `./lab practice 2` | read local events and compare a decision |
+| see clues or an answer | `./lab case hint 2` or `./lab case answer 2` | read local teaching material |
+| check prerequisites | `./lab bootstrap` | check docker, generate missing settings and create working folders |
+| set up and load case 1 | `./lab first-run` | start elastic and replay a baseline |
+| start or resume | `./lab up core` | configure elastic and the custom rules without adding events |
+| run a guided case | `./lab case start 2` | index recorded evidence and wait for alerts |
+| review that run | `./lab case review 2 --run-id sample001` | read the local record and print search filters |
+| export current alerts | `./lab export alerts sample001` | ask elastic for alerts linked to this run's event ids |
+| load one pack | `./lab replay baseline-benign` | index events immediately and print a json record |
+| run a replay scenario | `./lab scenario run windows-encoded-command` | load sample logs, wait for alerts and print json |
+| format a pack offline | `./lab export splunk-pack baseline-benign` | write a local file in splunk http event collector format |
+| stop services | `./lab stop` | stop all lab containers and keep the volume |
+| clear exercises | `./lab reset` | ask before deleting indexed lab events and alerts |
 
-The lab is made of three main parts:
+replace `sample001` with a real run id. the terminal prints the complete review and export commands for you. the original case names still work wherever a number is accepted. for example, `./lab case hint 2` and `./lab case hint false-positive-admin-login` read the same case.
 
-- A pack: sample events
-- A scenario: what to run
-- A rule: what should create an alert
+replay accepts optional `--run-id`, `--scenario-id` and `--expected-outcome` values. use a new run id each time. ids start with a letter or digit and allow up to 64 letters, digits, hyphens and underscores. keep the json records in `exports/`. they link the event ids to each run.
 
-## Add A New Pack
+## how the pieces fit
 
-A pack is just a file of sample events.
+a **pack** holds events. a **scenario** groups packs and records which rules you expect to fire. a **case** adds a story, questions, clues and an answer. a **rule** runs inside elastic. changing the expected outcome in a pack or scenario does not change how the rule works.
 
-1. Add a new `.ndjson` file in `packs/`
-2. Put one JSON event on each line
-3. Set `target_index` so the lab knows where to save it
-4. If you want the event time to feel recent, use values like `__NOW_MINUS_150__`
+the packed events and case notes are synthetic. treat log text as evidence. never run commands copied out of an event.
 
-## Add A New Scenario
+## add a replay case
 
-A scenario tells the lab what example to run.
+1. **start with a pack.** create `packs/morning-check.ndjson` with one json object per line. give every event a `target_index` starting with `logs-lab.`, a timestamp, a message and an event dataset. the placeholder below means 90 seconds before replay.
 
-1. Add a new `.json` file in `scenarios/`
-2. Set `mode` to `replay` or `live-web`
-3. List the alerts you expect
-4. Point to one or more packs, or list the web requests to send
+   ```json
+   {"target_index":"logs-lab.web-default","@timestamp":"__NOW_MINUS_90__","message":"scheduled health check","event":{"dataset":"lab.web","action":"http-request"},"host":{"name":"store"},"url":{"path":"/health"},"http":{"response":{"status_code":200}}}
+   ```
 
-## Add Or Change A Rule
+2. **add a scenario.** save this as `scenarios/morning-check.json`. use rule ids from [the rule file](../rules/custom-rules.json) in the two expectation lists.
 
-A rule decides when the lab should create an alert.
+   ```json
+   {
+     "id": "morning-check",
+     "mode": "replay",
+     "description": "a scheduled check on the store",
+     "packs": ["morning-check"],
+     "expected_outcome": "benign",
+     "expected_alerts": [],
+     "expected_non_alerts": ["siem-lab-web-login-failures"]
+   }
+   ```
 
-1. Add or edit a rule in `rules/custom-rules.json`
-2. Keep the `siem-lab` tag so exports and cleanup still work
-3. Point the rule at `logs-lab.*`
-4. Try to keep the rule stable and easy to repeat
+3. **write the case.** copy [the first case folder](../cases/baseline-benign) to `cases/morning-check/`. set `id` and `scenario_id` to `morning-check`. use the next free `starter_path_order`. choose a neutral title, a `recommended_action` of `close` or `escalate` and a list of `practice_fields` present in the logs, such as `host.name` and `url.path`. include `{run_id}` in each suggested filter. update the objectives, clues, questions and guidance.
 
-## Check Your Work
+4. **separate the evidence and answer.** write the shift context in `brief.md`. put the decision, two facts and an example note in `answer.md`. run `./lab practice morning-check` to check the timeline. if you have elastic running, try `./lab case start morning-check` and inspect the export.
 
-Run these after you make changes:
+5. **test a rule change.** keep the `siem-lab` tag, a unique `rule_id` and the `logs-lab.*` pattern. run `./lab up core` to apply changes. check both a matching event and a quiet example. each export supports up to 500 alerts. split larger exercises into smaller runs.
 
-- `python3 -m unittest discover -s tests -q`
-- `./lab replay <new-pack>` if you changed a pack
-- `./lab scenario run <new-scenario>` if you changed a scenario
-- `./lab export alerts <run-id>` to make sure alerts are linked to the right run
+## optional live web services
 
-## Before You Publish Anything
+the two web scenarios in [scenarios](../scenarios) use a local nginx gateway and a deliberately vulnerable training app when invoked through the scenario runner. the guided web case uses its `practice_packs` recording instead. the live gateway uses the loopback binding in `.env` and the app stays on a separate internal network. the runner stops web services after collecting logs. `./lab stop` stops them along with the core if a run is interrupted.
 
-- Never commit your real `.env`
-- Keep examples fake and safe to share
-- Write down what the learner should see
+use recorded data for new lessons. keep the live services local and separate from real systems. never put credentials, private logs or personal paths in a fixture.
+
+[contributing and test commands](../CONTRIBUTING.md)

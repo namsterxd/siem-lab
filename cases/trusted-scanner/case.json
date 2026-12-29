@@ -1,16 +1,15 @@
 {
   "id": "trusted-scanner",
-  "title": "Suppressed Noise: Trusted Scanner Traffic",
+  "title": "two rejected web requests",
   "scenario_id": "trusted-scanner",
   "difficulty": "medium",
-  "analyst_role": "Tier 1 SOC analyst",
+  "analyst_role": "first-line analyst",
   "case_type": "suppressed-noise",
   "starter_path_order": 3,
   "expected_verdict": "false_positive_suppressed",
   "learning_objectives": [
-    "Understand why some noisy activity should stay visible but not alert",
-    "Practice checking allowlist logic and suppression conditions",
-    "Distinguish between suspicious-looking requests and actual case-worthy alerts"
+    "explain why a recorded request might produce no alert",
+    "distinguish an assigned trust label from a browser identifier"
   ],
   "mitre_attack": [
     {
@@ -19,28 +18,33 @@
     }
   ],
   "triage_questions": [
-    "Why do these requests look suspicious at first glance?",
-    "What field keeps them from becoming an alert in this lab?",
-    "What is the analyst takeaway when something looks noisy but is expected?"
+    "which path might trigger the web rule?",
+    "what evidence links the requests to the scheduled scan?",
+    "which field does the rule use to exclude an event?"
   ],
   "evidence_to_check": [
-    "The requested paths and failed responses",
-    "The user agent value on the web events",
-    "The allowlist label and the absence of a matching alert"
+    "compare source.ip with the approved asset record",
+    "check labels.allowlisted and the two http status codes"
   ],
   "suggested_filters": [
     "labels.lab_run_id: \"{run_id}\"",
-    "labels.lab_run_id: \"{run_id}\" and event.dataset: \"lab.web\"",
-    "labels.lab_run_id: \"{run_id}\" and user_agent.original: \"TrustedScanner/1.0\""
+    "labels.lab_run_id: \"{run_id}\" and labels.allowlisted: true"
   ],
   "hints": [
-    "The paths are meant to look noisy.",
-    "Pay attention to the user agent and the allowlist-related fields.",
-    "This case is about suppression logic working as designed."
+    "404 means the requested resource was not found.",
+    "a user agent is a name sent by the client. check the asset record and the label the lab assigned."
   ],
   "iocs": [
     "source.ip=10.10.0.200",
     "user_agent.original=TrustedScanner/1.0"
   ],
-  "escalation_guidance": "Do not escalate if the allowlisted scanner context holds. Document it as expected noisy traffic that remained suppressed."
+  "escalation_guidance": "investigate a mismatch between the inventory, schedule and trust label before relying on the exclusion.",
+  "recommended_action": "close",
+  "practice_fields": [
+    "source.ip",
+    "url.path",
+    "http.response.status_code",
+    "user_agent.original",
+    "labels.allowlisted"
+  ]
 }

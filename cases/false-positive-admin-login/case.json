@@ -1,16 +1,15 @@
 {
   "id": "false-positive-admin-login",
-  "title": "False Positive: Root Login That Still Alerts",
+  "title": "a login on the database server",
   "scenario_id": "false-positive-admin-login",
   "difficulty": "easy",
-  "analyst_role": "Tier 1 SOC analyst",
+  "analyst_role": "first-line analyst",
   "case_type": "false-positive",
   "starter_path_order": 2,
   "expected_verdict": "false_positive_alert",
   "learning_objectives": [
-    "Separate alerting from actual incident severity",
-    "Explain why a true alert can still be a false positive in context",
-    "Practice documenting a non-malicious reason for suspicious activity"
+    "identify the exact event that matched the rule",
+    "check the source and destination against an independent change record"
   ],
   "mitre_attack": [
     {
@@ -19,14 +18,13 @@
     }
   ],
   "triage_questions": [
-    "Why did the rule fire?",
-    "What host and user were involved?",
-    "What evidence points to approved maintenance instead of compromise?"
+    "which event matches the successful root login rule?",
+    "do both events fit the approved work?",
+    "what would you check if a field differed?"
   ],
   "evidence_to_check": [
-    "The root login event and the follow-up sudo activity",
-    "The source IP and host name involved in both events",
-    "The case story and message fields for maintenance context"
+    "compare user.name, source.ip and host.name with the maintenance ticket",
+    "check the order and time gap between the actions"
   ],
   "suggested_filters": [
     "labels.lab_run_id: \"{run_id}\"",
@@ -34,14 +32,21 @@
     "labels.lab_run_id: \"{run_id}\" and event.dataset: \"lab.auth\""
   ],
   "hints": [
-    "The alert is real. The question is whether the activity is malicious.",
-    "The same source IP and host show up across the short sequence.",
-    "Read the event messages closely before treating this as an incident."
+    "root is a powerful administrator account. sudo lets an account perform privileged work.",
+    "match all three details in the change record. a familiar account name alone is weak evidence."
   ],
   "iocs": [
     "user.name=root",
     "source.ip=10.10.0.5",
     "host.name=prod-db-01"
   ],
-  "escalation_guidance": "Document it as a false positive alert tied to approved maintenance unless outside context contradicts the case evidence."
+  "escalation_guidance": "if the source, host or timing differs, ask the system owner to verify the work before closing.",
+  "recommended_action": "close",
+  "practice_fields": [
+    "user.name",
+    "source.ip",
+    "host.name",
+    "event.action",
+    "event.outcome"
+  ]
 }

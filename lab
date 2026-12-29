@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
-python3 -m siem_lab.cli "$@"
+cd -- "$(dirname -- "$0")"
+if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+  echo "please install python 3.10 or newer, then check python3 --version" >&2
+  exit 1
+fi
+exec python3 -m siem_lab.cli "$@"
 

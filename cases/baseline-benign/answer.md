@@ -1,19 +1,9 @@
-# Verdict
+close as routine activity.
 
-Benign.
+on `ubuntu-app-01`, the `ansible` account starts a package update. one minute later the same computer makes a dns lookup, a request for a server address. both activities fit the morning schedule. timing alone cannot prove that one caused the other.
 
-## Why
+the other four events show a login, a backup task, a health check and a container restart. none matches a lab rule.
 
-This run is intentionally made of normal activity: a trusted analyst login, service account maintenance, a health check, a routine package update, a DNS lookup, and a container restart.
+**example note**
 
-Nothing here matches the lab's suspicious rule set in a meaningful way.
-
-## What matters
-
-- The activity is varied, but it still looks routine
-- The users, hosts, and messages fit normal operations
-- The value of this case is learning what should *not* pull you into a long investigation
-
-## What a SOC analyst would do
-
-Mark the run as benign, note the kinds of normal telemetry present, and move on.
+six events reviewed. the update and lookup on ubuntu-app-01 fit the maintenance window. no unexpected account or action stands out. close and keep the events for comparison.

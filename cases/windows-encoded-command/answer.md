@@ -1,19 +1,9 @@
-# Verdict
+escalate the unexplained process chain.
 
-True positive.
+on win-lab-01 the same account appears in both events. the first record contains `-EncodedCommand`, which matches the rule. the second names `powershell.exe` as the parent of `cmd.exe`, which checks account information.
 
-## Why
+encoding can be legitimate. the linked activity and missing change record justify a review. the logs alone do not establish compromise.
 
-Encoded PowerShell is a common reason to take a closer look, and in this case it is followed by suspicious child-process behavior.
+**example note**
 
-The combination is strong enough for escalation in a learner lab like this.
-
-## What matters
-
-- The `EncodedCommand` pattern is the key trigger
-- PowerShell immediately leads to additional process activity
-- The process chain is more important than any one field by itself
-
-## What a SOC analyst would do
-
-Escalate it as suspicious PowerShell execution, record the command line, note the child process, and attach the host and user context.
+on win-lab-01, LAB\student started powershell with an encoded argument. thirty seconds later it launched cmd.exe. no matching maintenance is scheduled. escalate for verification of the script and user activity.

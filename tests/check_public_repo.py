@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from pathlib import Path
 import subprocess
 import sys
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -16,7 +15,7 @@ def fail(message: str) -> int:
 def main() -> int:
     gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
     for ignored in [".env", "exports/", "state/"]:
-        if ignored not in gitignore:
+        if ignored not in gitignore.splitlines():
             return fail(f"missing ignore rule for {ignored}")
 
     try:
@@ -32,6 +31,11 @@ def main() -> int:
         in_git_repo = False
 
     if in_git_repo:
+        launcher = subprocess.run(
+            ["git", "ls-files", "--stage", "lab"], cwd=ROOT, capture_output=True, text=True, check=True
+        )
+        if not launcher.stdout.startswith("100755 "):
+            return fail("mark the launcher executable with git update-index --chmod=+x lab")
         for candidate in [".env", "exports", "state"]:
             tracked = subprocess.run(
                 ["git", "ls-files", "--error-unmatch", candidate],
@@ -54,16 +58,15 @@ def main() -> int:
             return fail(f"missing expected public artifact: {path}")
 
     env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
-    blocked_fragments = [
-        "LabElastic2026",
-        "LabKibana2026",
-        "LabKibanaSavedObjectsKey2026AB",
-        "LabKibanaReportingKey2026ABC",
-        "LabKibanaSessionKey2026ABCD",
-    ]
-    for fragment in blocked_fragments:
-        if fragment in env_example:
-            return fail(".env.example still contains real-looking seeded secrets")
+    for line in env_example.splitlines():
+        key, _, value = line.partition("=")
+        if (
+            key.endswith(("_PASSWORD", "_KEY"))
+            and value != "BOOTSTRAP_GENERATES_RANDOM_" + key.split("_")[-1]
+        ):
+            return fail(f"{key} in .env.example must use a generated placeholder")
+    if b"\r" in (ROOT / "lab").read_bytes():
+        return fail("lab requires unix line endings")
 
     return 0
 

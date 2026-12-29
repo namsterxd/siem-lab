@@ -1,19 +1,5 @@
-# Story
+a rule flags a successful login by `root`, the administrator account. your team tracks planned work in change tickets.
 
-An alert fired on a successful root login to a production database host.
+ticket 42 allows root access from 10.10.0.5 to prod-db-01 for maintenance during this five-minute window. a privileged session is part of the work.
 
-## What you need to decide
-
-Is this a real incident, or an alert that makes sense technically but does not represent malicious activity in this case?
-
-## Questions to answer
-
-- What exactly triggered the alert?
-- Does the surrounding activity support compromise, or routine admin work?
-- What would you write down if you had to close this alert cleanly?
-
-## Where to look
-
-- The root login event
-- The follow-up sudo activity
-- Shared fields like source IP, host name, and user
+compare the events to the ticket. which event triggered the rule, and is the activity explained?

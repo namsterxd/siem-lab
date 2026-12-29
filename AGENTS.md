@@ -4,7 +4,9 @@
 
 this repo is a small local elastic siem lab for learning and validation. it is intentionally lightweight, beginner-friendly, and mostly standard-library python plus docker compose.
 
-the core flow is:
+the beginner path starts with `./lab practice`. it reads the same evidence offline as the guided elastic cases. case numbers come from `starter_path_order`. keep decisions out of the case list, brief and review.
+
+the optional elastic flow is:
 
 1. bootstrap local secrets and working folders
 2. start elasticsearch + kibana
@@ -21,7 +23,9 @@ the core flow is:
 - `siem_lab/elastic.py`: elasticsearch + kibana api calls, indexing, alert lookup, cleanup
 - `siem_lab/packs.py`: load `.ndjson` packs, resolve `__NOW_MINUS_*__` timestamps, add lab metadata
 - `siem_lab/scenarios.py`: load scenario json, run replay or live-web scenarios, write run manifests
-- `siem_lab/cases.py`: guided case loading, validation, and case review rendering
+- `siem_lab/cases.py`: guided case loading, validation, and search filters
+- `siem_lab/practice.py`: offline timelines, prompts and decision feedback
+- `siem_lab/runs.py`: run id checks, saved records and alert names
 - `packs/`: replayable event data, one json document per line
 - `scenarios/`: scenario definitions keyed by filename stem
 - `cases/<case-id>/`: `case.json`, `brief.md`, and `answer.md`
@@ -68,7 +72,7 @@ the core flow is:
 - filename stem should match `id`
 - supported modes are currently `replay` and `live-web`
 - replay scenarios reference packs by name
-- live-web scenarios define `base_url`, request specs, and expected outcomes
+- live-web scenarios use the local gateway from `.env` and define relative requests and expected outcomes. guided cases use `practice_packs` for recorded web events.
 
 ### cases
 
@@ -90,6 +94,7 @@ the core flow is:
 ### common flows
 
 ```bash
+./lab practice
 ./lab first-run
 ./lab replay baseline-benign
 ./lab scenario run web-exploit-probe
@@ -99,6 +104,7 @@ the core flow is:
 ./lab case review web-exploit-probe --run-id <run-id>
 ./lab export alerts <run-id>
 ./lab export splunk-pack windows-encoded-command
+./lab stop
 ./lab reset
 ```
 
